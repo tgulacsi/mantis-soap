@@ -4,7 +4,7 @@ require (
 	github.com/UNO-SOFT/cli v0.0.0-20261009074406-95b18dbd4953
 	github.com/UNO-SOFT/zlog v0.8.6
 	github.com/dlclark/regexp2 v1.12.0
-	github.com/tgulacsi/go v0.30.3
+	github.com/tgulacsi/go v0.30.4
 	github.com/titanous/json5 v1.0.0
 	github.com/zRedShift/mimemagic v1.2.0
 	golang.org/x/net v0.63.0

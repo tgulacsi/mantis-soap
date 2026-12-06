@@ -38,7 +38,7 @@ func NewWithHTTPClient(ctx context.Context, c *http.Client, baseURL, username, p
 	if c.Transport == nil {
 		c.Transport = http.DefaultTransport
 	}
-	c.Transport = soaphlp.NewTranspport(c.Transport)
+	c.Transport = soaphlp.NewTransport(c.Transport)
 	if c.Jar == nil {
 		var err error
 		if c.Jar, err = cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List}); err != nil {
