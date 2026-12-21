@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -255,13 +256,21 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 				return err
 			}
 			args = args[1:]
+			note := strings.TrimSpace(strings.Join(args, " "))
+			if note == "" {
+				b, err := io.ReadAll(os.Stdin)
+				if err != nil {
+					return err
+				}
+				note = string(b)
+			}
 			var vs *mantis.ObjectRef
 			if *flagAddNotePrivate {
 				vs = &mantis.ObjectRef{ID: 50}
 			}
 			noteID, err := cl.IssueNoteAdd(ctx, issueID, mantis.IssueNoteData{
 				Reporter:  cl.User,
-				Text:      strings.Join(args, " "),
+				Text:      note,
 				ViewState: vs,
 			})
 			if err != nil {
