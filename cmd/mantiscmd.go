@@ -244,9 +244,10 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 	}
 
 	flags := flag.NewFlagSet("add-note", flag.ContinueOnError)
-	flagAddNotePrivate := flag.Bool("private", false, "private")
+	flagAddNotePrivate := flags.Bool("private", false, "private")
 	addNoteCmd := &cli.Command{
-		Name: "add", Usage: "add a note to an issue", Flags: flags,
+		Name: "add", Flags: flags,
+		Usage: "add a note to an issue",
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
 			issueID, err := strconv.Atoi(args[0])
@@ -315,12 +316,12 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 		},
 	}
 
-	FS := flag.NewFlagSet("project-version-add", flag.ContinueOnError)
-	pVersionsAddDescription := FS.String("description", "", "version description")
-	pVersionsAddReleased := FS.Bool("released", false, "released?")
-	pVersionsAddObsolete := FS.Bool("obsolete", false, "obsolete?")
-	pVersionsAddDate := FS.String("date", "", "date")
-	pVersionsAddCmd := &cli.Command{Name: "add", Usage: "add project version", Flags: FS,
+	flags = flag.NewFlagSet("project-version-add", flag.ContinueOnError)
+	pVersionsAddDescription := flags.String("description", "", "version description")
+	pVersionsAddReleased := flags.Bool("released", false, "released?")
+	pVersionsAddObsolete := flags.Bool("obsolete", false, "obsolete?")
+	pVersionsAddDate := flags.String("date", "", "date")
+	pVersionsAddCmd := &cli.Command{Name: "add", Usage: "add project version", Flags: flags,
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
 			if len(args) == 0 {
@@ -339,15 +340,15 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 		},
 	}
 
-	FS = flag.NewFlagSet("project-version-update", flag.ContinueOnError)
-	pVersionsUpdateDescription := FS.String("description", "", "version description")
+	flags = flag.NewFlagSet("project-version-update", flag.ContinueOnError)
+	pVersionsUpdateDescription := flags.String("description", "", "version description")
 	var versionsUpdateReleased, versionsUpdateObsolete TriBool
-	FS.Var(&versionsUpdateReleased, "released", "released?")
-	FS.Var(&versionsUpdateObsolete, "obsolete", "obsolete?")
-	pVersionsUpdateDate := FS.String("date", "", "date")
+	flags.Var(&versionsUpdateReleased, "released", "released?")
+	flags.Var(&versionsUpdateObsolete, "obsolete", "obsolete?")
+	pVersionsUpdateDate := flags.String("date", "", "date")
 	pVersionsUpdateCmd := &cli.Command{Name: "update",
 		Usage: "update project version <versionID> [name]",
-		Flags: FS,
+		Flags: flags,
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
 			if len(args) == 0 {
@@ -428,10 +429,10 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 		},
 	}
 
-	FS = flag.NewFlagSet("projects", flag.ContinueOnError)
-	FS.IntVar(&projectID, "project", 0, "project id")
+	flags = flag.NewFlagSet("projects", flag.ContinueOnError)
+	flags.IntVar(&projectID, "project", 0, "project id")
 	projectVersionsCmd := &cli.Command{Name: "versions", Usage: "do sth with versions",
-		Flags:       FS,
+		Flags:       flags,
 		SubCommands: []*cli.Command{pVersionsListCmd, pVersionsAddCmd, pVersionsDeleteCmd, pVersionsUpdateCmd},
 	}
 
@@ -439,9 +440,9 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 		SubCommands: []*cli.Command{listProjectsCmd, projectVersionsCmd},
 	}
 
-	FS = flag.NewFlagSet("project-list-users", flag.ContinueOnError)
-	usersAccessLevel := FS.Int("access-level", 10, "access level threshold")
-	listUsersCmd := &cli.Command{Name: "list", Flags: FS,
+	flags = flag.NewFlagSet("project-list-users", flag.ContinueOnError)
+	usersAccessLevel := flags.Int("access-level", 10, "access level threshold")
+	listUsersCmd := &cli.Command{Name: "list", Flags: flags,
 		Summary: "user list [projectID]",
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
@@ -486,13 +487,13 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 		SubCommands: []*cli.Command{listUsersCmd, &createAPITokenCmd},
 	}
 
-	FS = flag.NewFlagSet("mantiscli", flag.ContinueOnError)
-	return &cli.Command{Name: "mantiscli", Flags: FS,
+	flags = flag.NewFlagSet("mantiscli", flag.ContinueOnError)
+	return &cli.Command{Name: "mantiscli", Flags: flags,
 		Usage: "Mantis Command-Line Interface",
 		SubCommands: []*cli.Command{
 			&attachmentCmd,
 			issueCmd, noteCmd, projectsCmd, usersCmd},
-	}, FS
+	}, flags
 }
 
 // E encodes the answer as JSON.
