@@ -243,8 +243,10 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 		},
 	}
 
+	flags := flag.NewFlagSet("add-note", flag.ContinueOnError)
+	flagAddNotePrivate := flag.Bool("private", false, "private")
 	addNoteCmd := &cli.Command{
-		Name: "add", Usage: "add a note to an issue",
+		Name: "add", Usage: "add a note to an issue", Flags: flags,
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
 			issueID, err := strconv.Atoi(args[0])
@@ -252,9 +254,14 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 				return err
 			}
 			args = args[1:]
+			var vs *mantis.ObjectRef
+			if *flagAddNotePrivate {
+				vs = &mantis.ObjectRef{ID: 50}
+			}
 			noteID, err := cl.IssueNoteAdd(ctx, issueID, mantis.IssueNoteData{
-				Reporter: cl.User,
-				Text:     strings.Join(args, " "),
+				Reporter:  cl.User,
+				Text:      strings.Join(args, " "),
+				ViewState: vs,
 			})
 			if err != nil {
 				return err
