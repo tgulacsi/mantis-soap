@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,13 +18,14 @@ import (
 
 	"github.com/UNO-SOFT/cli"
 	"github.com/UNO-SOFT/zlog/v2"
+	"github.com/google/renameio/v2"
 	"github.com/tgulacsi/mantis-soap"
 	"github.com/titanous/json5"
 	"github.com/zRedShift/mimemagic"
 )
 
 // App returns an *ff.Command usable as app.
-func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
+func App(cl *mantis.Client) *cli.Command {
 	existCmd := &cli.Command{Name: "exist", Usage: "check the existence of issues",
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
@@ -149,41 +151,78 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 			return E(issue.Attachments)
 		},
 	}
-	issueDownloadAttachmentCmd := &cli.Command{Name: "download", Usage: "download attachments of the issue",
+
+	flags := flag.NewFlagSet("download-attachment", flag.ContinueOnError)
+	flagDownloadPath := flags.String("output", "", "output directory/file")
+	issueDownloadAttachmentCmd := &cli.Command{Name: "download",
+		Flags:       flags,
+		FlagConfigs: []cli.FlagConfig{{Name: "output", Short: "o"}},
+		Usage:       "download attachments of the issue",
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
 			issueID, err := strconv.Atoi(args[0])
 			if err != nil {
 				return err
 			}
-
 			issue, err := cl.IssueGet(ctx, issueID)
 			if err != nil {
-				return err
+				return fmt.Errorf("first id must be an issueID, got %v: %w", issueID, err)
+			}
+			var only map[int]struct{}
+			if len(args) > 1 { // first is issue, all others the attachments
+				only = make(map[int]struct{}, len(args)-1)
+				for _, a := range args[1:] {
+					i, err := strconv.Atoi(a)
+					if err != nil {
+						return fmt.Errorf("%s: %w", a, err)
+					}
+					only[i] = struct{}{}
+				}
+			}
+
+			if *flagDownloadPath != "" {
+				os.MkdirAll(*flagDownloadPath, 0775)
 			}
 			for _, att := range issue.Attachments {
-				return E(att.DownloadURL)
+				if only != nil {
+					if _, ok := only[att.ID]; !ok {
+						continue
+					}
+				}
+
+				r, err := cl.IssueAttachmentGet(ctx, att.ID)
+				if err != nil {
+					return err
+				}
+				if *flagDownloadPath == "" {
+					_, err = io.Copy(os.Stdout, r)
+					return err
+				}
+
+				fh, err := renameio.NewPendingFile(filepath.Join(*flagDownloadPath, att.FileName))
+				if err != nil {
+					return err
+				}
+				if _, err = io.Copy(fh, r); err != nil {
+					fh.Close()
+					return err
+				}
+				if err = fh.CloseAtomicallyReplace(); err != nil {
+					return err
+				}
 			}
 
 			return nil
 		},
 	}
 
-	attachmentAddCmd := cli.Command{Name: "add", Summary: "add attachment",
-		Exec: addAttachmentCmd.Exec,
-	}
-
-	attachmentListCmd := cli.Command{Name: "list", Summary: "list attachments",
-		Exec: issueListAttachmentsCmd.Exec,
-	}
-
-	attachmentDownloadCmd := cli.Command{Name: "download", Summary: "download attachments",
-		Exec: issueDownloadAttachmentCmd.Exec,
-	}
-
 	attachmentCmd := cli.Command{Name: "attachment", Summary: "do sth with attachments",
-		Exec:        attachmentListCmd.Exec,
-		SubCommands: []*cli.Command{&attachmentAddCmd, &attachmentListCmd, &attachmentDownloadCmd},
+		Exec: issueListAttachmentsCmd.Exec,
+		SubCommands: []*cli.Command{
+			copyCommand(addAttachmentCmd, "add"),
+			copyCommand(issueListAttachmentsCmd, "list"),
+			copyCommand(issueDownloadAttachmentCmd, "download"),
+		},
 	}
 
 	addMonitorsCmd := &cli.Command{Name: "add", Usage: "add monitor",
@@ -308,12 +347,12 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 		},
 	}
 
-	FS := flag.NewFlagSet("project-version-add", flag.ContinueOnError)
-	pVersionsAddDescription := FS.String("description", "", "version description")
-	pVersionsAddReleased := FS.Bool("released", false, "released?")
-	pVersionsAddObsolete := FS.Bool("obsolete", false, "obsolete?")
-	pVersionsAddDate := FS.String("date", "", "date")
-	pVersionsAddCmd := &cli.Command{Name: "add", Usage: "add project version", Flags: FS,
+	flags = flag.NewFlagSet("project-version-add", flag.ContinueOnError)
+	pVersionsAddDescription := flags.String("description", "", "version description")
+	pVersionsAddReleased := flags.Bool("released", false, "released?")
+	pVersionsAddObsolete := flags.Bool("obsolete", false, "obsolete?")
+	pVersionsAddDate := flags.String("date", "", "date")
+	pVersionsAddCmd := &cli.Command{Name: "add", Usage: "add project version", Flags: flags,
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
 			if len(args) == 0 {
@@ -332,15 +371,15 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 		},
 	}
 
-	FS = flag.NewFlagSet("project-version-update", flag.ContinueOnError)
-	pVersionsUpdateDescription := FS.String("description", "", "version description")
+	flags = flag.NewFlagSet("project-version-update", flag.ContinueOnError)
+	pVersionsUpdateDescription := flags.String("description", "", "version description")
 	var versionsUpdateReleased, versionsUpdateObsolete TriBool
-	FS.Var(&versionsUpdateReleased, "released", "released?")
-	FS.Var(&versionsUpdateObsolete, "obsolete", "obsolete?")
-	pVersionsUpdateDate := FS.String("date", "", "date")
+	flags.Var(&versionsUpdateReleased, "released", "released?")
+	flags.Var(&versionsUpdateObsolete, "obsolete", "obsolete?")
+	pVersionsUpdateDate := flags.String("date", "", "date")
 	pVersionsUpdateCmd := &cli.Command{Name: "update",
 		Usage: "update project version <versionID> [name]",
-		Flags: FS,
+		Flags: flags,
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
 			if len(args) == 0 {
@@ -421,10 +460,10 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 		},
 	}
 
-	FS = flag.NewFlagSet("projects", flag.ContinueOnError)
-	FS.IntVar(&projectID, "project", 0, "project id")
+	flags = flag.NewFlagSet("projects", flag.ContinueOnError)
+	flags.IntVar(&projectID, "project", 0, "project id")
 	projectVersionsCmd := &cli.Command{Name: "versions", Usage: "do sth with versions",
-		Flags:       FS,
+		Flags:       flags,
 		SubCommands: []*cli.Command{pVersionsListCmd, pVersionsAddCmd, pVersionsDeleteCmd, pVersionsUpdateCmd},
 	}
 
@@ -432,9 +471,9 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 		SubCommands: []*cli.Command{listProjectsCmd, projectVersionsCmd},
 	}
 
-	FS = flag.NewFlagSet("project-list-users", flag.ContinueOnError)
-	usersAccessLevel := FS.Int("access-level", 10, "access level threshold")
-	listUsersCmd := &cli.Command{Name: "list", Flags: FS,
+	flags = flag.NewFlagSet("project-list-users", flag.ContinueOnError)
+	usersAccessLevel := flags.Int("access-level", 10, "access level threshold")
+	listUsersCmd := &cli.Command{Name: "list", Flags: flags,
 		Summary: "user list [projectID]",
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
@@ -479,13 +518,13 @@ func App(cl *mantis.Client) (*cli.Command, *flag.FlagSet) {
 		SubCommands: []*cli.Command{listUsersCmd, &createAPITokenCmd},
 	}
 
-	FS = flag.NewFlagSet("mantiscli", flag.ContinueOnError)
-	return &cli.Command{Name: "mantiscli", Flags: FS,
+	flags = flag.NewFlagSet("mantiscli", flag.ContinueOnError)
+	return &cli.Command{Name: "mantiscli", Flags: flags,
 		Usage: "Mantis Command-Line Interface",
 		SubCommands: []*cli.Command{
 			&attachmentCmd,
 			issueCmd, noteCmd, projectsCmd, usersCmd},
-	}, FS
+	}
 }
 
 // E encodes the answer as JSON.
@@ -582,3 +621,9 @@ func (tb *TriBool) Set(s string) error {
 }
 func (tb *TriBool) IsSet() bool { return tb != nil && tb.isSet }
 func (tb *TriBool) Bool() bool  { return tb != nil && tb.value }
+
+func copyCommand(cmd *cli.Command, name string) *cli.Command {
+	cmd2 := *cmd
+	cmd2.Name = name
+	return &cmd2
+}

@@ -98,12 +98,23 @@ type IssueAttachmentAddResponse struct {
 	Return  int      `xml:"return"`
 }
 
+type IssueAttachmentGetRequest struct { //betteralign:ignore
+	XMLName xml.Name `xml:"http://futureware.biz/mantisconnect mc_issue_attachment_get"`
+	Auth
+	AttachmentID AttachmentID `xml:"issue_attachment_id"`
+}
+type IssueAttachmentGetResponse struct {
+	XMLName xml.Name `xml:"http://futureware.biz/mantisconnect mc_issue_attachment_getResponse"`
+	Return  []byte   `xml:"return"`
+}
+
 type IssueNoteAddRequest struct { //betteralign:ignore
 	XMLName xml.Name `xml:"http://futureware.biz/mantisconnect mc_issue_note_add"`
 	Auth
 	IssueID IssueID       `xml:"issue_id"`
 	Note    IssueNoteData `xml:"note"`
 }
+
 type IssueNoteAddResponse struct {
 	XMLName xml.Name `xml:"http://futureware.biz/mantisconnect mc_issue_note_addResponse"`
 	Return  int      `xml:"return"`
@@ -405,7 +416,10 @@ type ProjectCategoriesResp struct {
 	Categories []string `xml:"return>item"`
 }
 
-type IssueID int
+type (
+	AttachmentID int
+	IssueID      int
+)
 
 func (id IssueID) MarshalXML(e *xml.Encoder, start xml.StartElement) error {
 	return e.EncodeElement(int(id), start)

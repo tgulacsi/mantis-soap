@@ -205,10 +205,22 @@ func (c Client) IssueAttachmentAdd(ctx context.Context, issueID int, name, fileT
 		IssueAttachmentAddRequest{Auth: c.auth, IssueID: IssueID(issueID),
 			Name: name, FileType: fileType,
 			Content: Reader{content}},
-		&resp); err != nil {
+		&resp,
+	); err != nil {
 		return 0, err
 	}
 	return resp.Return, nil
+}
+
+func (c Client) IssueAttachmentGet(ctx context.Context, attachmentID int) (io.Reader, error) {
+	var resp IssueAttachmentGetResponse
+	if err := c.Call(ctx, "mc_issue_attachment_get",
+		IssueAttachmentGetRequest{Auth: c.auth, AttachmentID: AttachmentID(attachmentID)},
+		&resp,
+	); err != nil {
+		return nil, err
+	}
+	return base64.NewDecoder(base64.StdEncoding, bytes.NewReader(resp.Return)), nil
 }
 
 func (c Client) IssueNoteAdd(ctx context.Context, issueID int, note IssueNoteData) (int, error) {

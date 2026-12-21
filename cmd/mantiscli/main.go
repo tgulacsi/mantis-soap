@@ -2,14 +2,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//go:generate go get github.com/hooklift/gowsdl/cmd/gowsdl
-//go:generate wget -O mantis.wsdl.raw -q "https://www.unosoft.hu/mantis/kobe/api/soap/mantisconnect.php?wsdl"
+//go:generate go get -tool github.com/hooklift/gowsdl/cmd/gowsdl@latest
+//go:generate curl -sS -f -L -o mantis.wsdl.raw -q "https://www.unosoft.hu/mantis/kobe/api/soap/mantisconnect.php?wsdl"
 //go:generate iconv -f ISO-8859-2 -t UTF-8 mantis.wsdl.raw -o mantis.wsdl
 //go:generate sh -c "sed -i -e '1{s/ISO-8859-1/UTF-8/}' mantis.wsdl"
 //go:generate rm -f mantis.wsdl.raw
 //go:generate mkdir -p mantisconnect
 //go:generate mv mantis.wsdl mantisconnect/
-//go:generate gowsdl -o mantisconnect.go -p mantisconnect mantisconnect/mantis.wsdl
+//go:generate go tool gowsdl -o mantisconnect.go -p mantisconnect mantisconnect/mantis.wsdl
 
 package main
 
@@ -47,12 +47,13 @@ func main() {
 func Main() error {
 	var cl mantis.Client
 
-	app, FS := mantiscmd.App(&cl)
-	FS.Var(&verbose, "verbose", "verbose logging")
-	URL := FS.String("mantis", "", "Mantis URL")
-	username := FS.String("user", os.Getenv("USER"), "Mantis user name")
-	passwordEnv := FS.String("password-env", "MC_PASSWORD", "Environment variable's name for the password")
-	configFile := FS.String("config", os.ExpandEnv("/home/$USER/.config/mantiscli.json"), "config file with the stored password")
+	app := mantiscmd.App(&cl)
+	flags := app.Flags
+	flags.Var(&verbose, "verbose", "verbose logging")
+	URL := flags.String("mantis", "", "Mantis URL")
+	username := flags.String("user", os.Getenv("USER"), "Mantis user name")
+	passwordEnv := flags.String("password-env", "MC_PASSWORD", "Environment variable's name for the password")
+	configFile := flags.String("config", os.ExpandEnv("/home/$USER/.config/mantiscli.json"), "config file with the stored password")
 
 	if err := cli.Parse(app, os.Args[1:]); err != nil {
 		cli.PrintHelp(os.Stderr, app)
