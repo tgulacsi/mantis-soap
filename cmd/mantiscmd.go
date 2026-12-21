@@ -6,7 +6,8 @@ package mantiscmd
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"flag"
 	"fmt"
 	"io"
@@ -137,7 +138,8 @@ func App(cl *mantis.Client) *cli.Command {
 		},
 	}
 
-	issueListAttachmentsCmd := &cli.Command{Name: "attachments", Usage: "list attachments",
+	issueListAttachmentsCmd := &cli.Command{Name: "attachments",
+		Usage: "list attachments",
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
 			issueID, err := strconv.Atoi(args[0])
@@ -148,6 +150,7 @@ func App(cl *mantis.Client) *cli.Command {
 			if err != nil {
 				return err
 			}
+
 			return E(issue.Attachments)
 		},
 	}
@@ -282,8 +285,11 @@ func App(cl *mantis.Client) *cli.Command {
 		},
 	}
 
+	flags = flag.NewFlagSet("add-note", flag.ContinueOnError)
+	flagAddNotePrivate := flags.Bool("private", false, "private")
 	addNoteCmd := &cli.Command{
-		Name: "add", Usage: "add a note to an issue",
+		Name: "add", Flags: flags,
+		Usage: "add a note to an issue",
 		Exec: func(ctx context.Context, state *cli.State) error {
 			args := state.Args
 			issueID, err := strconv.Atoi(args[0])
@@ -291,9 +297,22 @@ func App(cl *mantis.Client) *cli.Command {
 				return err
 			}
 			args = args[1:]
+			note := strings.TrimSpace(strings.Join(args, " "))
+			if note == "" {
+				b, err := io.ReadAll(os.Stdin)
+				if err != nil {
+					return err
+				}
+				note = string(b)
+			}
+			var vs *mantis.ObjectRef
+			if *flagAddNotePrivate {
+				vs = &mantis.ObjectRef{ID: 50}
+			}
 			noteID, err := cl.IssueNoteAdd(ctx, issueID, mantis.IssueNoteData{
-				Reporter: cl.User,
-				Text:     strings.Join(args, " "),
+				Reporter:  cl.User,
+				Text:      note,
+				ViewState: vs,
 			})
 			if err != nil {
 				return err
@@ -337,9 +356,9 @@ func App(cl *mantis.Client) *cli.Command {
 	pVersionsListCmd := &cli.Command{Name: "list", Usage: "list project versions <projectID>",
 		Exec: func(ctx context.Context, state *cli.State) error {
 			versions, err := cl.ProjectVersionsList(ctx, projectID)
-			enc := json.NewEncoder(os.Stdout)
+			enc := jsontext.NewEncoder(os.Stdout)
 			for _, v := range versions {
-				if encErr := enc.Encode(v); encErr != nil && err == nil {
+				if encErr := json.MarshalEncode(enc, v); encErr != nil && err == nil {
 					err = encErr
 				}
 			}
@@ -523,15 +542,14 @@ func App(cl *mantis.Client) *cli.Command {
 		Usage: "Mantis Command-Line Interface",
 		SubCommands: []*cli.Command{
 			&attachmentCmd,
-			issueCmd, noteCmd, projectsCmd, usersCmd},
+			issueCmd, noteCmd, projectsCmd, usersCmd,
+		},
 	}
 }
 
 // E encodes the answer as JSON.
 func E(answer any) error {
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ") // Go1.7
-	if err := enc.Encode(answer); err != nil {
+	if err := json.MarshalWrite(os.Stdout, answer, jsontext.WithIndent("  ")); err != nil {
 		return fmt.Errorf("encoding answer: %w", err)
 	}
 	return nil
