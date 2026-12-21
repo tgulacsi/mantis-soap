@@ -8,7 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -368,7 +368,7 @@ func (c Client) restCall(ctx context.Context, response any, method, path string,
 		if response == nil {
 			return nil
 		}
-		return json.NewDecoder(resp.Body).Decode(response)
+		return json.UnmarshalRead(resp.Body, response)
 	}(); err != nil {
 		return fmt.Errorf("%s: %w", u, err)
 	}
